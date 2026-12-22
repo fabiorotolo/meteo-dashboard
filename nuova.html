@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="it"><head><meta charset="utf-8"><title>Meteo</title>
+<meta name="theme-color" content="#dde1dc" media="(prefers-color-scheme:light)"><meta name="theme-color" content="#262b2c" media="(prefers-color-scheme:dark)">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+@font-face{font-family:"Hanken Grotesk";src:url(hanken-grotesk.woff2) format("woff2");font-weight:100 900;font-display:swap}
+:root{color-scheme:light dark;--bg:light-dark(#dde1dc,#262b2c);--ink:light-dark(#1c2422,#eef1ee);--mut:light-dark(#4f5b57,#aab5b1);--hi:light-dark(#fbfdfa,#363d3f);--lo:light-dark(#aab5ae,#14181a);--acc:#ff6a2b;--acc2:#ffa873;--int:light-dark(#e2500f,#ff8a55);--ext:light-dark(#1c74c4,#6bb8f5);--grid:light-dark(#c3cbc5,#3b4345)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{overflow-x:clip}body{margin:0;background:var(--bg);color:var(--ink);font:500 16px/1.25 "Hanken Grotesk",system-ui,sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;touch-action:manipulation}
+:focus-visible{outline:2px solid var(--acc);outline-offset:3px}
+.in{box-shadow:inset 3px 3px 8px var(--lo),inset -3px -3px 8px var(--hi)}.out{background:var(--bg);box-shadow:4px 4px 9px var(--lo),-4px -4px 9px var(--hi)}
+.wrap{max-width:1180px;margin:auto;padding:12px 16px 24px}
+small{font-size:15px;color:var(--mut)}b{font-weight:600;font-variant-numeric:tabular-nums}.i{--c:var(--int)}.e{--c:var(--ext)}.d::before{content:"";display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--c);margin-right:7px;box-shadow:1px 1px 3px #0003}
+</style></head><body><div class="wrap">
+<style>
+header{display:flex;align-items:center;justify-content:space-between;gap:12px;height:44px;margin-bottom:16px;position:relative;z-index:5}
+h1{position:absolute;font-size:0;margin:0}
+.tabs{position:relative;display:flex;border-radius:22px;padding:4px;height:44px}.tabs button{position:relative;z-index:1;width:96px}
+.mark{position:absolute;top:4px;bottom:4px;border-radius:20px;transition:left .5s cubic-bezier(.3,1.3,.5,1),right .5s cubic-bezier(.3,1.3,.5,1)}.mark.r{transition-duration:.55s,.25s}.mark.l{transition-duration:.25s,.55s}
+#clock{font-size:34px;letter-spacing:-.5px;line-height:1}.when{display:flex;align-items:baseline;gap:12px;margin-left:auto}
+#more{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;margin-left:6px}
+#menu[hidden]{display:none}#menu{position:absolute;right:0;top:54px;border-radius:24px;padding:8px;width:220px}#menu button,#menu a{display:flex;align-items:center;color:inherit;text-decoration:none;width:100%;height:46px;padding:0 16px;text-align:left;border-radius:18px}#menu :hover{background:var(--grid)}
+@media(max-width:560px){.when small{display:none}.tabs button{width:84px}#clock{font-size:28px}}
+</style>
+<header><h1>Stazione meteo</h1><nav class="tabs in" id="tabs"><i class="mark out"></i><button data-v="adesso">Adesso</button><button data-v="grafici">Grafici</button></nav>
+<div class="when"><small id="date"></small><b id="clock"></b></div>
+<button id="more" class="out" aria-label="Altre pagine" aria-expanded="false"><svg width="20" height="20" fill="currentColor"><circle cx="3" cy="10" r="2.2"/><circle cx="10" cy="10" r="2.2"/><circle cx="17" cy="10" r="2.2"/></svg></button>
+<div id="menu" class="out" hidden><a href="confronto.html">Confronto</a><a href="dati.html">Dati</a><a href="energia.html">Consumi</a><a href="https://fabiorotolo.github.io/barca-dashboard/">Barca</a><a href="index.html">Grafica di prima</a><button id="esci">Esci</button></div></header>
+<style>
+.stage{position:relative;display:grid;isolation:isolate}#goo{z-index:-1;position:absolute;left:-40px;top:-40px;pointer-events:none}
+.view{grid-area:1/1;display:grid;gap:16px;grid-template-columns:repeat(12,minmax(0,1fr))}
+#chart,.sp{height:0;flex:1 1 0!important}@media(min-width:700px){.stage{grid-template-rows:minmax(0,1fr);height:clamp(394px,100dvh - 86px,600px)}
+#adesso{grid-template-rows:repeat(2,minmax(0,1fr)) minmax(0,1.12fr);grid-template-areas:"m m m m m m m a a a a a" "m m m m m m m b b b b b" "l l t t t t t h h h h h"}
+.card.moon{padding:12px 9px;align-items:center;text-align:center}.moon .row{width:100%}.moon .m{justify-content:space-between}.moon .m{gap:0}.moon .dish{width:42px;height:42px;margin:0}.moon #moon{width:34px;height:34px}.moon #mI{font-size:18px}.moon small{font-size:13.5px;white-space:nowrap}.moon .o{gap:2px}.moon .o small{letter-spacing:-.3px}
+#grafici{grid-template-rows:repeat(3,minmax(0,1fr)) 64px;grid-template-areas:"m m m m m m m m m t t t" "m m m m m m m m m h h h" "m m m m m m m m m b b b" "a a a a a a a a a l l l"}}
+@media(min-width:1000px){.card.moon{padding:16px}.moon .dish{width:64px;height:64px}.moon #moon{width:50px;height:50px}.moon #mI{font-size:30px}.moon small{font-size:15px}}
+@media(max-width:699px){.card.moon{padding:14px 16px}.moon small{font-size:15px}.moon .dish{width:56px;height:56px}.moon #moon{width:46px;height:46px}.view{gap:20px}#adesso{grid-template-rows:330px 132px 184px 144px;grid-template-areas:"m m m m m m m m m m m m" "b b b b b b b b b b b b" "t t t t t t h h h h h h" "a a a a a a l l l l l l"}
+#grafici{grid-template-rows:116px 420px 64px 72px;grid-template-areas:"t t t t h h h h b b b b" "m m m m m m m m m m m m" "a a a a a a a a a a a a" "l l l l l l l l l l l l"}}
+.card{padding:12px 16px;display:flex;flex-direction:column;justify-content:space-between;text-align:left;border-radius:28px;transition:opacity .35s,filter .35s;transition-delay:calc(var(--i)*35ms)}
+.view:not(.on) .card{opacity:0;filter:blur(6px);transition-duration:.18s;transition-delay:0s;pointer-events:none}.view:not(.on){visibility:hidden;transition:visibility 0s .2s}
+.row{display:flex;justify-content:space-between;align-items:baseline;gap:8px}.big{font-size:32px;line-height:1.05;letter-spacing:-.5px}.card svg.sp{width:100%;flex:1;min-height:0;margin-top:6px;overflow:visible}
+.dish{width:64px;height:64px;border-radius:50%;display:grid;place-items:center;flex:none;margin:-4px 0}#sky{position:absolute;inset:0;width:100%;height:100%}.sky{position:relative;border-radius:22px;overflow:hidden;flex:1;color:#fff;padding:12px 16px;display:flex;flex-direction:column;justify-content:space-between}
+.sky::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;box-shadow:inset 5px 5px 14px #0a1a2e80,inset -4px -4px 10px #ffffff38}.sky small{color:#fff}.sky>div{position:relative;text-shadow:0 1px 8px #08182dcc}.sky #tE{font-size:72px;line-height:1;letter-spacing:-1.5px;display:block;margin-bottom:12px}.sky #sum{display:block;font-size:19px;max-width:15em}
+.two{display:flex;gap:10px;flex:1;align-items:center}.two>div{flex:1}.two .big{font-size:40px;letter-spacing:-1px}.two small{display:block}
+.sel{align-items:flex-start}
+.sel::before{content:"";position:absolute;inset:7px;border-radius:22px;opacity:0;transition:opacity .3s;box-shadow:inset 3px 3px 8px var(--lo),inset -3px -3px 8px var(--hi);pointer-events:none}.card{position:relative}.sel[aria-pressed=true]::before{opacity:1}
+.sel>*{padding-left:4px}.duo{display:flex;gap:10px;width:100%}.duo>span{flex:1}.duo b{display:block;font-size:25px;letter-spacing:-.5px;line-height:1.1}
+.ranges{position:relative;display:flex;flex:1;border-radius:24px;padding:4px}.ranges button{position:relative;z-index:1;flex:1}.ranges button[aria-pressed=true]{color:#2a0f00}.ranges .mark{background:linear-gradient(135deg,var(--acc2),var(--acc))}
+#chart.in{border-radius:22px}#chart{flex:1;width:100%;min-height:0;touch-action:pan-y;margin-top:4px}#chart text{font-size:14px;fill:var(--mut);font-variant-numeric:tabular-nums}#chart text.v{font-size:16px;font-weight:600;paint-order:stroke;stroke:var(--bg);stroke-width:5px;stroke-linejoin:round}
+@media(max-width:699px){.big{font-size:28px}.two{gap:4px}.two{flex-direction:column;align-items:flex-start;justify-content:center;gap:4px}.two>div{flex:none}.two .big{font-size:32px;letter-spacing:-.8px}.view{column-gap:14px!important}.sel small{font-size:12.5px!important;letter-spacing:-.2px}#adesso [data-m=t] .row,#adesso [data-m=u] .row{flex-direction:column;gap:3px}#adesso small[id^=f]{text-align:left!important}.dish{width:56px;height:56px}#mI{font-size:25px}.sel{padding:12px 9px!important}.sel{padding:12px}.sel .big{font-size:22px}.sel small{font-size:13px}.duo{flex-direction:column;gap:2px}.duo>span{display:flex;align-items:baseline;gap:5px}.duo b{font-size:19px}#adesso small[id^=f]{font-size:13.5px;letter-spacing:-.3px;white-space:nowrap}.duo small,.two small,#info{display:none}.duo b{font-size:20px}.duo b::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--c);margin-right:6px;vertical-align:2px}#grafici .row{flex-wrap:wrap;gap:0 8px}#cR{white-space:nowrap;font-size:14.5px}.sel{justify-content:center;gap:6px}#grafici{grid-template-rows:104px 440px 64px 72px!important}.sel small.x{display:none}.ranges button{font-size:15px}}
+#msg{position:fixed;left:50%;bottom:14px;transform:translateX(-50%);z-index:9;padding:12px 20px;border-radius:22px;max-width:calc(100vw - 32px);font-size:15px}#msg[hidden]{display:none}
+#det{display:none}@media(min-width:1000px){#det{display:block}}
+.pan{display:flex;align-items:center;gap:8px;margin:-4px 0 4px}.pan .rb{position:relative;width:34px;height:34px;border-radius:50%;flex:none;font-size:20px;line-height:1}.pan .rb::after{content:"";position:absolute;inset:-6px}.rb:disabled{opacity:.35;cursor:default}
+@media(max-width:385px){#cR{white-space:normal!important}}
+@media(prefers-reduced-motion:reduce){*,*::before{transition:none!important}}
+</style>
+<main class="stage" id="stage"><canvas id="goo"></canvas>
+<section class="view" id="adesso" aria-label="Adesso">
+<div class="card" style="grid-area:m;--i:0;padding:10px"><div class="sky"><canvas id="sky"></canvas><div><small class="d" style="--c:#8fcbff" id="lE">Fuori</small><b id="tE"></b><small>Umidità <b id="uE"></b></small></div><div><div class="row" style="margin-left:38%;white-space:nowrap"><small id="alba"></small><small id="tram"></small></div><b id="sum">Carico i dati…</b><small id="det"></small></div></div></div>
+<button class="card" data-m="t" style="grid-area:a;--i:1"><small class="d i" id="lI">Dentro</small><span class="two"><div><b class="big" id="tI"></b></div><div><b class="big" id="uI"></b></div></span></button>
+<button class="card" data-m="p" style="grid-area:b;--i:2"><span class="row"><small>Pressione</small><small id="dp"></small></span><span class="row"><b class="big" id="pr"></b><small id="pm"></small></span><svg class="sp" id="sP"></svg></button>
+<button class="card" data-m="t" style="grid-area:t;--i:3"><small>Temperatura 24h</small><svg class="sp" id="sT"></svg><span class="row"><small class="d i" id="fTi"></small><small class="d e" id="fTe" style="text-align:right"></small></span></button>
+<button class="card" data-m="u" style="grid-area:h;--i:4"><small>Umidità 24h</small><svg class="sp" id="sU"></svg><span class="row"><small class="d i" id="fUi"></small><small class="d e" id="fUe" style="text-align:right"></small></span></button>
+<div class="card moon" style="grid-area:l;--i:5"><div class="row m" style="align-items:center"><span class="dish in"><svg id="moon" width="50" height="50" viewBox="-30 -30 60 60"></svg></span><b class="big" id="mI"></b></div><small id="mN"></small><div class="row o"><small id="mS"></small><small id="mT"></small></div></div>
+</section>
+<section class="view" id="grafici" aria-label="Grafici">
+<div class="card" style="grid-area:m;--i:0"><div class="row" style="align-items:center"><span class="pan"><button class="rb out" id="ind" aria-label="Periodo precedente">‹</button><button class="rb out" id="av" aria-label="Periodo successivo">›</button><b id="cT"></b></span><small id="cR"></small></div><svg id="chart"></svg></div>
+<div class="card" style="grid-area:a;--i:1;padding:8px"><div class="ranges in" id="ranges"><i class="mark"></i></div></div>
+<button class="card sel" data-m="p" style="grid-area:b;--i:2"><small>Pressione</small><b class="big" id="gP"></b><small class="x">hPa</small></button>
+<button class="card sel" data-m="t" style="grid-area:t;--i:3"><small>Temperatura</small><span class="duo"><span class="e"><b id="gT"></b><small class="d">fuori</small></span><span class="i"><b id="gT2"></b><small class="d">dentro</small></span></span></button>
+<button class="card sel" data-m="u" style="grid-area:h;--i:4"><small>Umidità</small><span class="duo"><span class="e"><b id="gU"></b><small class="d">fuori</small></span><span class="i"><b id="gU2"></b><small class="d">dentro</small></span></span></button>
+<div class="card" style="grid-area:l;--i:5;justify-content:center;gap:2px;padding:8px 18px"><small id="lastD"></small><small id="cpu"></small></div>
+</section></main>
+<div id="msg" role="status" class="out" hidden></div></div>
+<script src="suncalc.js?v=20261222a"></script>
+<script src="chiavi-cifrate.js?v=20261222a"></script>
+<script src="cassaforte.js?v=20261222a"></script>
+<script src="accesso.js?v=20261222a" data-chiavi="int,ext"></script>
+<script src="meteo-dati.js?v=20261222a"></script>
+<script src="nuova.js?v=20261222a"></script>
+</body></html>
