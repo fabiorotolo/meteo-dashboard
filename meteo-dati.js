@@ -458,7 +458,7 @@ const LON = 14.40;
 // ========================
 // SCARICO DATI
 // ========================
-const CANALI = { int: [INTERNAL_CHANNEL_ID, INTERNAL_READ_KEY], ext: [EXTERNAL_CHANNEL_ID, EXTERNAL_READ_KEY] };
+const CANALI = { int: [INTERNAL_CHANNEL_ID, INTERNAL_READ_KEY], ext: [EXTERNAL_CHANNEL_ID, EXTERNAL_READ_KEY], en: [3489445, meteoKey("energia")] };
 const SERIE = {
   ti: ["int", "temp",  INTERNAL_FIELDS, LIMITS.tempInt, DELTA_LIMITS.tempInt],
   ui: ["int", "hum",   INTERNAL_FIELDS, LIMITS.hum,     DELTA_LIMITS.humInt],
@@ -524,13 +524,13 @@ async function aggiornaBase() {
 // Una lettura qualsiasi del passato. ThingSpeak da' al massimo 8000 letture (circa 27 giorni)
 // per richiesta: i periodi lunghi si chiedono a pezzi; per l'anno si chiedono le medie orarie.
 const MEMORIA = new Map();
-async function finestra(da, a, medie) {
+async function finestra(da, a, medie, canali = ["int", "ext"]) {
   const passo = medie ? 3 * ORA : 30 * 60000;
-  const chiave = [medie ? "m" : "r", Math.floor(da / passo), Math.floor(a / passo)].join();
+  const chiave = [canali[0], medie ? "m" : "r", Math.floor(da / passo), Math.floor(a / passo)].join();
   if (MEMORIA.has(chiave)) return MEMORIA.get(chiave);
   const pezzi = [];
-  for (let s = +da; s < a; s += 25 * GIORNO) for (const can of ["int", "ext"]) pezzi.push([can, s, Math.min(a, s + 25 * GIORNO)]);
-  const out = { int: [], ext: [], mancano: 0 };
+  for (let s = +da; s < a; s += 25 * GIORNO) for (const can of canali) pezzi.push([can, s, Math.min(a, s + 25 * GIORNO)]);
+  const out = { int: [], ext: [], en: [], mancano: 0 };
   const coda = [...pezzi];
   await Promise.all(Array.from({ length: 4 }, async () => {
     for (let p; (p = coda.shift());) {
@@ -539,7 +539,7 @@ async function finestra(da, a, medie) {
     }
   }));
   if (out.mancano === pezzi.length) throw new Error("Nessuna risposta");
-  for (const can of ["int", "ext"]) out[can] = unisci([], out[can]);
+  for (const can of canali) out[can] = unisci([], out[can]);
   if (!out.mancano) { if (MEMORIA.size > 12) MEMORIA.delete(MEMORIA.keys().next().value); MEMORIA.set(chiave, out); }
   return out;
 }

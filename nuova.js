@@ -16,7 +16,7 @@ const MET={t:{n:'Temperatura',s:[['ti','--int','dentro'],['te','--ext','fuori']]
 let G=null,V=null,SETT=null,prev=null,AS=astri(new Date); // G: ultime 24 ore; V: periodo del grafico; AS: sole e luna
 const ult=k=>G&&G[k].at(-1)||null;
 
-const VISTE=['adesso','grafici','confronto'];
+const VISTE=['adesso','grafici','confronto','consumi','dati'];
 /* ---- Il cuore dell'effetto: contorno unico di più forme che si fondono ----
    shapes: {x,y,w,h,r} (centro, mezza larghezza, mezza altezza, raggio); k = quanto sono "appiccicose" */
 let F=new Float32Array(1),N=new Int32Array(1),X=new Float32Array(1),Y=new Float32Array(1);
@@ -61,8 +61,8 @@ function colors(){const e=document.createElement('i');document.body.append(e);fo
 const inE=x=>x*x*(3-2*x),back=x=>{x=clamp(x);return 1+2.1*(x-1)**3+1.1*(x-1)**2};
 const IN=520,HOLD=60,OUT=900;
 function step(now){
-  const B=rects(view),w=stage.offsetWidth,h=stage.offsetHeight,t=now-t0,cX=w/2,cY=Math.min(h*.42,300);
-  if(t>=IN+HOLD+OUT){moving=false;paint(B,0);return}
+  const B0=rects(view),nB=Math.max(B0.length,from?.length||0),pieno=a=>[...a,...Array(nB-a.length).fill(a.at(-1))],B=pieno(B0),w=stage.offsetWidth,h=stage.offsetHeight,t=now-t0,cX=w/2,cY=Math.min(h*.42,300);
+  if(t>=IN+HOLD+OUT){moving=false;paint(B0,0);return}
   const drop=B.map((_,i)=>{const a=now/420+i*1.25,R=i?24:48,d=i?34+6*Math.sin(now/300+i):0;return{x:cX+Math.cos(a)*d,y:cY+Math.sin(a)*d,w:R+(i?0:4*Math.sin(now/170)),h:R-(i?0:4*Math.sin(now/170)),r:R-4}});
   const S=B.map((b,i)=>{let a,c,e;
     if(t<IN+HOLD){a=from?from[i]:drop[i];c=drop[i];e=inE(clamp((t-(5-i)*50)/(IN-150)))}
@@ -73,9 +73,9 @@ function step(now){
   if(t>IN+HOLD+OUT*.6)reveal()}
 function reveal(){if(!shown){shown=1;$(view).classList.add('on')}}
 function go(v,force){if(v==view&&!force||moving&&!force)return;
-  from=view?rects(view):null;view=v;shown=0;
+  from=view?rects(view):null;const nv=rects(v).length;if(from)while(from.length<nv)from.push(from.at(-1));view=v;if(v=='consumi'){eT0=performance.now();setTimeout(()=>caricaConsumi(true))}if(v=='dati')setTimeout(()=>caricaDati(true));shown=0;
   document.querySelectorAll('.view').forEach(e=>e.classList.remove('on'));
-  hot=null;mark($('tabs'),VISTE.indexOf(v),3);[...$('tabs').querySelectorAll('button')].forEach(b=>b.setAttribute('aria-current',b.dataset.v==v));
+  hot=null;mark($('tabs'),Math.min(3,VISTE.indexOf(v)),4);$('tabs').classList.toggle('fuori',v=='dati');[...$('tabs').querySelectorAll('button')].forEach(b=>b.setAttribute('aria-current',b.dataset.v==v));
   render();if(calm.matches){paint(rects(v),0);reveal();return}
   t0=performance.now()-(from?0:IN-100);moving=true;kick();setTimeout(()=>{reveal()},IN+HOLD+OUT)}
 function mark(box,i,n){const m=box.querySelector('.mark'),o=+m.dataset.i||0;m.dataset.i=i;m.classList.toggle('r',i>o);m.classList.toggle('l',i<o);
@@ -142,6 +142,7 @@ let raf=0,until=0,last=0;
 function kick(ms=7000){until=Math.max(until,performance.now()+ms);if(!raf){last=performance.now();raf=requestAnimationFrame(frame)}}
 function frame(now){const e=calm.matches?1:1-Math.exp(-Math.min(60,now-last)/260);last=now;const S=SC[sc];cur.c+=(S.c-cur.c)*e;cur.r+=((S.r||0)-cur.r)*e;cur.w+=((S.w||0)-cur.w)*e;
   if(moving)step(now);if(view=='adesso'&&shown)drawSky(calm.matches?500:now);
+  if(view=='consumi'&&eM!='w'){if(!shown)eT0=now;else if(now-eT0<3200)provette(now)}
   if(view=='grafici'&&tube()){if(!shown)bT=now;else if(now-bT<3200)bars(now)}
   raf=(moving||now<until&&!calm.matches)?requestAnimationFrame(frame):live()?(setTimeout(()=>requestAnimationFrame(frame),66),1):0}
 /* pioggia, neve e ghiaccio non si congelano: continuano a 15 fotogrammi al secondo invece di 60 */
@@ -182,28 +183,32 @@ function bars(now){const v=$('chart'),w=v.clientWidth,h=v.clientHeight,M=MET[met
   v.innerHTML=o;geo={bar:1};const d=bD[sel];$('cT').textContent=M.n;
   $('cR').innerHTML=(sel==6&&!fine?'oggi':d.d.toLocaleDateString('it',{weekday:'short',day:'numeric'}))+K.map((k,j)=>` &nbsp;<b class="d" style="--c:var(${k[1]});white-space:nowrap">${k[2]} ${d.r[j]?it(d.r[j][0],dec)+'–'+it(d.r[j][1],dec)+un:'--'}</b>`).join('')}
 
-function chart(){if(tube())return bars(performance.now());const v=$('chart'),w=v.clientWidth,h=v.clientHeight,M=MET[met];$('cT').textContent=M.n;if(!w||h<40)return;v.setAttribute('viewBox',`0 0 ${w} ${h}`);v.classList.add('in');
-  const T=RG[rng],a1=V?V.a:Date.now(),a0=a1-T*ORA,L=54,R=w-20,top=32,bot=h-34,long=T>=720,gr=T>24,n=long?150:280,cT=(a1-a0)/n,max=T<=24?MAX_GAP_MS:Math.max(MAX_GAP_MS,rng=='1y'?3*ORA:0,cT*2.2);
-  const P=M.s.map(k=>V?V.s[k[0]].filter(p=>p.x>=a0&&p.x<=a1):[]),D=P.map(p=>gr?gruppi(p,a0,a1,n):p.map(q=>({x:+q.x,y:q.y,lo:q.y,hi:q.y})));
-  if(!P.some(p=>p.length)){vuoto(v,w,h);testata([]);return}
-  const ys=P.flat().map(p=>p.y);let a=Math.min(...ys),b=Math.max(...ys),giu=0;if(b-a<M.min){const c=(a+b)/2;a=c-M.min/2;b=c+M.min/2}const raw=(b-a)/4,p10=10**Math.floor(Math.log10(raw)),st=[1,2,5,10].find(x=>x*p10>=raw*.999)*p10;{const lo=a;a=Math.floor(a/st)*st;b=Math.ceil(b/st)*st;if(met=='u'){a=Math.max(0,a);b=Math.min(100,b)}giu=Math.max(0,26-(lo-a)/(b-a)*(bot-top))}
+function chart(){if(tube())return bars(performance.now());const M=MET[met];testo('cT',M.n);
+  const q=linee($('chart'),{S:M.s.map(k=>({P:V?V.s[k[0]]:[],c:k[1]})),r:rng,a:V?V.a:Date.now(),min:M.min,d:M.d,umid:met=='u'});if(q)testata(q)}
+/* linee nel tempo, comune a Grafici e Consumi. C: S serie {P punti, c colore}, r periodo, a fine, min escursione minima, d decimali,
+   umid limita a 0-100, zero parte da 0, soloPrima segna minimo e massimo della prima serie. Ritorna i punti mostrati in alto */
+function linee(v,C){const w=v.clientWidth,h=v.clientHeight,M=C,rng=C.r;if(!w||h<40)return null;v.setAttribute('viewBox',`0 0 ${w} ${h}`);v.classList.add('in');
+  const T=RG[rng],a1=C.a,a0=a1-T*ORA,L=54,R=w-20,top=32,bot=h-34,long=T>=720,gr=T>24,n=long?150:280,cT=(a1-a0)/n,max=T<=24?MAX_GAP_MS:Math.max(MAX_GAP_MS,rng=='1y'?3*ORA:0,cT*2.2);
+  const P=C.S.map(k=>k.P.filter(p=>p.x>=a0&&p.x<=a1)),D=P.map(p=>gr?gruppi(p,a0,a1,n):p.map(q=>({x:+q.x,y:q.y,lo:q.y,hi:q.y})));
+  if(!P.some(p=>p.length)){vuoto(v,w,h);return[]}
+  const ys=P.flat().map(p=>p.y);let a=C.zero?Math.min(0,...ys):Math.min(...ys),b=Math.max(...ys),giu=0;if(b-a<M.min){const c=(a+b)/2;a=c-M.min/2;b=c+M.min/2}const raw=(b-a)/4,p10=10**Math.floor(Math.log10(raw)),st=[1,2,5,10].find(x=>x*p10>=raw*.999)*p10;{const lo=a;a=Math.floor(a/st)*st;b=Math.ceil(b/st)*st;if(C.umid){a=Math.max(0,a);b=Math.min(100,b)}giu=C.zero?0:Math.max(0,26-(lo-a)/(b-a)*(bot-top))}
   const x=t=>L+(R-L)*(t-a0)/(a1-a0),y=q=>bot-giu-(q-a)/(b-a)*(bot-giu-top),xy=p=>[x(p.x).toFixed(1),y(p.y).toFixed(1)];let o='';
   for(let q=a;q<=b+st/9;q+=st)o+=`<path d="M${L} ${y(q)}H${R}" stroke="var(--grid)" stroke-opacity=".7"/><text x="${L-8}" y="${y(q)+5}" text-anchor="end">${it(q,st<1?1:0)}</text>`;
   if(T<=24){const sm={1:15,3:30,6:60,12:120,24:240}[T]*(w<420?2:1),d0=new Date(a1);d0.setHours(0,0,0,0);for(let m=-1440;m<1440;m+=sm){const t=+d0+m*6e4,X=x(t);if(X>=L+14&&X<=w-32)o+=`<text x="${X}" y="${h-12}" text-anchor="middle">${hm(new Date(t))}</text>`}}
   else{const cnt=w<420?3:5;for(let j=0;j<=cnt;j++){const t=new Date(a0+(a1-a0)*j/cnt),s=t.toLocaleDateString('it',T<=168?{weekday:'short',day:'numeric'}:T<=720?{day:'numeric',month:'short'}:{month:'short',year:'2-digit'});o+=`<text x="${L+(R-L)*j/cnt}" y="${h-12}" text-anchor="${j==0?'start':j==cnt?'end':'middle'}">${s}</text>`}}
   let tx='';const pos=[];
-  D.forEach((d,j)=>{if(!d.length)return;const c=`var(${M.s[j][1]})`,TT=tratti(d,max);
-    if(long)for(const t of TT)o+=`<path d="M${t.map(p=>x(p.x).toFixed(1)+' '+y(p.hi).toFixed(1)).join('L')}L${t.map(p=>x(p.x).toFixed(1)+' '+y(p.lo).toFixed(1)).reverse().join('L')}Z" fill="${c}" opacity=".22"/>`;
-    else if(M.s.length<2){o+=`<linearGradient id="ar" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="${top}" y2="${bot}"><stop style="stop-color:${c}" stop-opacity=".26"/><stop offset="1" style="stop-color:${c}" stop-opacity="0"/></linearGradient>`;for(const t of TT)if(t.length>1)o+=`<path d="${smooth(t.map(xy))}V${bot}H${x(t[0].x)}Z" fill="url(#ar)"/>`}
-    for(const t of TT){const s=smooth(t.map(xy));if(t.length<2){o+=`<circle cx="${x(t[0].x)}" cy="${y(t[0].y)}" r="2.5" fill="${c}"/>`;continue}if(!long)o+=`<path d="${s}" transform="translate(2 5)" fill="none" stroke="#000" stroke-opacity=".09" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>`;o+=`<path d="${s}" fill="none" stroke="${c}" stroke-width="${gr?2.5:3.5}" stroke-linejoin="round" stroke-linecap="round"/>`}
+  D.forEach((d,j)=>{if(!d.length)return;const c=`var(${C.S[j].c})`,TT=tratti(d,max);
+    if(long||C.zero&&gr)for(const t of TT)o+=`<path d="M${t.map(p=>x(p.x).toFixed(1)+' '+y(p.hi).toFixed(1)).join('L')}L${t.map(p=>x(p.x).toFixed(1)+' '+y(p.lo).toFixed(1)).reverse().join('L')}Z" fill="${c}" opacity=".22"/>`;
+    else if(C.S.length<2||C.zero&&!j){o+=`<linearGradient id="ar" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="${top}" y2="${bot}"><stop style="stop-color:${c}" stop-opacity=".26"/><stop offset="1" style="stop-color:${c}" stop-opacity="0"/></linearGradient>`;for(const t of TT)if(t.length>1)o+=`<path d="${smooth(t.map(xy))}V${bot}H${x(t[0].x)}Z" fill="url(#ar)"/>`}
+    for(const t of TT){const s=smooth(t.map(xy));if(t.length<2){o+=`<circle cx="${x(t[0].x)}" cy="${y(t[0].y)}" r="2.5" fill="${c}"/>`;continue}if(!long&&!(C.zero&&(j||gr)))o+=`<path d="${s}" transform="translate(2 5)" fill="none" stroke="#000" stroke-opacity=".09" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>`;o+=`<path d="${s}" fill="none" stroke="${c}" stroke-width="${gr?2.5:C.zero&&j?2.5:3.5}" stroke-linejoin="round" stroke-linecap="round"/>`}
     /* buchi: raccordo stimato, tratteggiato, come nei grafici di prima */
     if(T<=24)for(const t of raccordiBuchi(P[j],''))o+=`<path d="M${t.x.map((q,i)=>x(q).toFixed(1)+' '+y(t.y[i]).toFixed(1)).join('L')}" fill="none" stroke="${c}" stroke-width="2" stroke-dasharray="3 6" opacity=".75"/>`;
     else TT.forEach((t,i)=>{if(i)o+=`<path d="${smooth([xy(TT[i-1].at(-1)),xy(t[0])])}" fill="none" stroke="${c}" stroke-width="2" stroke-dasharray="3 6" opacity=".75"/>`});
-    const[mi,ma]=estremi(P[j]);for(const[q,dy]of[[ma,-9],[mi,20]]){const X=x(q.x),Y=y(q.y),lx=clamp(X,L+29,R-29),hit=v=>pos.some(p=>Math.abs(p[0]-lx)<46&&Math.abs(p[1]-v)<18);let ly=clamp(Y+dy,14,bot-3);if(hit(ly))ly=[Y-9,Y+20,Y+34,Y-26,Y+48].find(v=>v>=14&&v<=bot-3&&!hit(v))??ly;pos.push([lx,ly]);
+    if(C.soloPrima&&j)return;const[mi,ma]=estremi(P[j]);for(const[q,dy]of[[ma,-9],[mi,20]]){const X=x(q.x),Y=y(q.y),lx=clamp(X,L+29,R-29),hit=v=>pos.some(p=>Math.abs(p[0]-lx)<46&&Math.abs(p[1]-v)<18);let ly=clamp(Y+dy,14,bot-3);if(hit(ly))ly=[Y-9,Y+20,Y+34,Y-26,Y+48].find(v=>v>=14&&v<=bot-3&&!hit(v))??ly;pos.push([lx,ly]);
       tx+=`<circle cx="${X}" cy="${Y}" r="5.5" fill="var(--bg)" stroke="${c}" stroke-width="3"/><text class="v" style="fill:${c}" x="${lx}" y="${ly}" text-anchor="middle">${it(q.y,M.d)}</text>`}});
   o+=tx;const vic=hot==null?null:D.map(d=>{let m=null;for(const p of d)if(!m||Math.abs(p.x-hot)<Math.abs(m.x-hot))m=p;return m&&Math.abs(m.x-hot)<=max?m:null});
-  if(vic){o+=`<path d="M${x(hot)} ${top-6}V${bot}" stroke="var(--ink)" stroke-width="1.5"/>`+vic.map((p,j)=>p?`<circle cx="${x(p.x)}" cy="${y(p.y)}" r="6.5" fill="var(--bg)" stroke="var(${M.s[j][1]})" stroke-width="3"/>`:'').join('')}
-  v.innerHTML=o;geo={L,R,a0,a1};testata(vic||P.map(p=>p.at(-1)))}
+  if(vic){o+=`<path d="M${x(hot)} ${top-6}V${bot}" stroke="var(--ink)" stroke-width="1.5"/>`+vic.map((p,j)=>p?`<circle cx="${x(p.x)}" cy="${y(p.y)}" r="6.5" fill="var(--bg)" stroke="var(${C.S[j].c})" stroke-width="3"/>`:'').join('')}
+  v.innerHTML=o;geo={L,R,a0,a1};return vic||P.map(p=>p.at(-1))}
 function testata(q){const M=MET[met],T=RG[rng],a1=V?V.a:Date.now();
   const quando=hot!=null?new Date(hot).toLocaleString('it',T<=24?{hour:'2-digit',minute:'2-digit'}:{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}):!fine?NM[rng]+(rng=='1y'?', medie orarie':''):T<=24?'fino a '+new Date(a1).toLocaleString('it',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}):[a1-T*ORA,a1].map(t=>new Date(t).toLocaleDateString('it',{day:'numeric',month:'short'})).join(' – ');
   $('cR').innerHTML=quando+M.s.map((s,j)=>` &nbsp;<b class="d" style="--c:var(${s[1]})">${s[2]&&s[2]+' '}${q[j]?it(q[j].y,M.d)+M.u:'--'}</b>`).join('')}
@@ -245,6 +250,62 @@ const testo2=(e,t)=>{if(e.textContent!=t)e.textContent=t};
 const cv3=$('chart2'),pick2=e=>{const r=cv3.getBoundingClientRect();hot=clamp((e.clientX-r.left-54)/(r.width-74))*24;confronto()};
 cv3.onpointerdown=pick2;cv3.onpointermove=e=>{if(e.pointerType=='mouse'||e.pressure)pick2(e)};cv3.onpointerleave=cv3.onpointerup=()=>{hot=null;confronto()};
 
+/* ---- Consumi: adesso (W o Wh), ultimi 7 giorni, ultimi 6 mesi ---- */
+let eM='g',eR='1d',eU='w',eFine=null,EV=null,eGiorni=[],eMesi=null,eSel=null,eT0=0,eStato='',eGiro=0;
+const VOCI=[['altro','Utenze','--v1'],['clima','Clima','--v2'],['prese','Prese','--v3']],euro=n=>it(n,2)+' €';
+const versa=()=>{eT0=performance.now();kick(3300)};
+function consumi(){const n=ENERGIA.ultimo(),r=ENERGIA.riepilogo(new Date);
+  testo('eW',n&&n.casa!=null?it(n.casa,0)+' W':'--');testo('eO',r?euro(r.oggi.totale):'--');testo('eOk',r?it(r.oggi.kwh)+' kWh':'');testo('eMe',r?euro(r.mese.totale):'--');testo('eMk',r?it(r.mese.kwh)+' kWh':'');
+  document.querySelectorAll('[data-e]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.e==eM));
+  $('eRanges').hidden=$('eLati').hidden=eM!='w';$('eVoci').hidden=$('eTot').hidden=eM=='w';$('eInd').hidden=$('eAv').hidden=eM=='m';$('eAv').disabled=!eFine;
+  if(eM=='w'){const k=Object.keys(RG);mark($('eRanges'),k.indexOf(eR),8);$('eRanges').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.r==eR));mark($('eLati'),eU=='w'?0:1,2);
+    testo('eT',(eU=='w'?'Potenza':'Consumo ogni 5 min')+(eR=='1y'?', medie orarie':''));const S=[['casa','casa','--ink'],['altro','utenze','--v1'],['clima','clima','--v2'],['prese','prese','--v3']];
+    const q=linee($('chart3'),{S:S.map(x=>({P:EV?EV.s[x[0]+(eU=='w'?'_w':'_wh_delta')]:[],c:x[2]})),r:eR,a:EV?EV.a:Date.now(),min:eU=='w'?100:10,d:0,zero:1,soloPrima:1});
+    if(q)$('eRr').innerHTML=(hot!=null?new Date(hot).toLocaleString('it',RG[eR]<=24?{hour:'2-digit',minute:'2-digit'}:{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}):eFine?'fino a '+eFine.toLocaleString('it',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}):'')+S.map((x,j)=>` &nbsp;<b class="d" style="--c:var(${x[2]})">${x[1]} ${q[j]?it(q[j].y,0):'--'}</b>`).join('');return}
+  const c=r&&(eM=='g'?r.oggi:r.mese);$('eVoci').innerHTML=[...VOCI,['fissi','Fissi','--mut']].map(v=>`<span><small class="d" style="--c:var(${v[2]})">${v[1]}</small><b>${c?euro(c[v[0]]):'--'}</b></span>`).join('');
+  testo('eT',eM=='g'?(eFine?'7 giorni':'Ultimi 7 giorni'):'Ultimi 6 mesi');provette()}
+function provette(now=performance.now()){const v=$('chart3'),w=v.clientWidth,h=v.clientHeight;v.classList.remove('in');geo=null;if(!w||h<40)return;v.setAttribute('viewBox',`0 0 ${w} ${h}`);
+  const D=eM=='g'?eGiorni:eMesi||[],pieni=D.filter(d=>d.kwh!=null);testo('eTot1',pieni.length?it(pieni.reduce((a,d)=>a+d.kwh,0))+' kWh':'--');testo('eTot2',pieni.length?euro(pieni.reduce((a,d)=>a+d.costo,0)):'');
+  if(!pieni.length){v.innerHTML=`<text x="${w/2}" y="${h/2}" text-anchor="middle">${eStato||'Nessun dato in questo periodo'}</text>`;testo('eRr','');return}
+  const mx=Math.max(...pieni.map(d=>d.kwh))*1.08||1,top=30,bot=h-54,H=bot-top,col=w/D.length,bw=Math.min(54,col*.62),t=calm.matches?9e3:now-eT0,sel=eSel??D.length-1,d1=mx>=100?0:1;
+  let o=`<defs><linearGradient id="tb3"><stop style="stop-color:var(--lo)"/><stop offset=".45" style="stop-color:var(--grid)"/><stop offset="1" style="stop-color:var(--hi)"/></linearGradient>${VOCI.map((_,j)=>`<linearGradient id="le${j}" x1="0" y1="0" x2="0" y2="1"><stop stop-color="${['#ffa873','#86c8f7','#7fdcaa'][j]}"/><stop offset="1" stop-color="${['#ff6a2b','#2f8fe0','#1f9d66'][j]}"/></linearGradient>`).join('')}</defs>`;
+  D.forEach((d,i)=>{const cx=col*(i+.5),x=cx-bw/2,on=i==sel,u=Math.max(0,t-i*70)/1000,g=1-Math.exp(-4.2*u)*Math.cos(7*u),amp=5*Math.exp(-1.5*u);
+    o+=`<clipPath id="ke${i}"><rect x="${x}" y="${top}" width="${bw}" height="${H}" rx="${bw/2}"/></clipPath><rect x="${x}" y="${top}" width="${bw}" height="${H}" rx="${bw/2}" fill="url(#tb3)" opacity=".75"/>`;
+    if(d.kwh!=null){const liv=d.voci?VOCI.map((q,j)=>[j,VOCI.slice(0,j+1).reduce((a,q)=>a+d.voci[q[0]],0)]).reverse():[[0,d.kwh]];
+      o+=`<g clip-path="url(#ke${i})">`+liv.map(([j,q])=>{const y=bot-H*clamp(q/mx*g,0,1);let p=`M${x} ${bot+2}`;for(let k=0;k<=8;k++)p+=`L${x+bw*k/8} ${y+amp*Math.sin(u*9+k*.75+j)+1.2*Math.sin(k*.8+i)}`;return`<path d="${p}L${x+bw} ${bot+2}Z" fill="url(#le${j})"/>`}).join('')+`<rect x="${x+bw*.2}" y="${bot-H*d.kwh/mx*Math.min(1,g)+12}" width="4" height="${Math.max(0,H*d.kwh/mx*Math.min(1,g)-bw/2-8)}" rx="2" fill="#fff" opacity=".38"/></g><text class="v" style="fill:var(--ink)" x="${cx}" y="${top-10}" text-anchor="middle">${it(d.kwh,d1)}</text><text x="${cx}" y="${bot+19}" text-anchor="middle">${w<420?it(d.costo,eM=='g'?2:0)+'€':euro(d.costo)}</text>`}
+    o+=`<text x="${cx}" y="${h-10}" text-anchor="middle" class="${on?'v':''}" ${on?'style="fill:var(--ink)"':''}>${d.nome}</text>${on?`<circle cx="${cx}" cy="${h-3}" r="2.6" fill="#ff6a2b"/>`:''}`});
+  const ya=bot-H*pieni.reduce((a,d)=>a+d.kwh,0)/pieni.length/mx;o+=`<path d="M4 ${ya}H${w-4}" stroke="var(--ink)" stroke-opacity=".5" stroke-width="1.5" stroke-dasharray="6 6"/>`;v.innerHTML=o;
+  const d=D[sel];testo('eRr',eStato&&eM=='m'?eStato:d.kwh==null?d.lungo+': nessun dato':`${d.lungo}: ${it(d.kwh)} kWh, ${euro(d.costo)}`)}
+async function caricaConsumi(muto){if(!ENERGIA.chiave){cassaforteForm();return}
+  const io=++eGiro;try{await ENERGIA.aggiorna();if(io!=eGiro)return;const a=eFine||new Date;
+    if(eM=='w'){const T=RG[eR],da=a-T*ORA;let f=null;if(!ENERGIA.copre(da)&&!muto){EV=null;carico=true;render();avviso(eR=='1y'?'Carico un anno di dati…':'Carico i dati…')}
+      f=await ENERGIA.periodo(da,+a,eR=='1y');if(io!=eGiro)return;EV={a:+a,s:ENERGIA.serie(f)};avviso(f.mancano?'Alcuni dati di questo periodo non sono arrivati.':'')}
+    else{const g=await ENERGIA.giorni(a);if(io!=eGiro)return;eGiorni=g.map((d,i)=>({...d,nome:i==6&&!eFine?'oggi':d.data.toLocaleDateString('it',{weekday:'short'}),lungo:i==6&&!eFine?'oggi':d.data.toLocaleDateString('it',{weekday:'short',day:'numeric',month:'short'})}));avviso('')}
+    carico=false;render();
+    if(eM=='m'){const nome=d=>d.toLocaleDateString('it',{month:'short'});if(!eMesi)eStato='Carico i mesi…';render();
+      const m=await ENERGIA.mesi((d,n,t)=>{if(io!=eGiro)return;eStato=eMesi?'':`Carico ${d.toLocaleDateString('it',{month:'long'})}…`;if(!eMesi)render()});if(io!=eGiro)return;
+      const primo=!eMesi;eMesi=m.map(d=>({...d,nome:nome(d.data),lungo:d.data.toLocaleDateString('it',{month:'long'})+(d.concluso?'':', fino a oggi')}));eStato='';if(primo)versa();render()}}
+  catch(e){if(io==eGiro){carico=false;eStato='';render();avviso('Consumi non raggiungibili. Riprovo da solo tra poco.')}}}
+
+/* ---- Dati: tabella delle letture grezze ---- */
+const COL=[['Ora',null],['Dentro °',2,'ti'],['Umid. %',1,'ui'],['hPa',1,'p'],['CPU °',1,'cpu'],['Fuori °',2,'te'],['Umid. %',1,'ue']];
+let dR='1d',RIGHE=null,dVis=200,dOrd=[0,-1],dFil={},dCol=null,dGiro=0,dMedie=false;
+const dIn=x=>dMedie||RG[dR]>24?x.toLocaleString('it',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}).replace(',',''):hm(x);
+async function caricaDati(muto){const io=++dGiro,ora=Date.now(),da=ora-RG[dR]*ORA;dMedie=dR=='1y';
+  try{let f=BASE;if(RG[dR]>168){if(!muto){RIGHE=null;render();avviso(dMedie?'Carico un anno di dati…':'Carico i dati…')}f=await finestra(da,ora,dMedie);if(io!=dGiro)return;avviso(f.mancano?'Alcuni dati di questo periodo non sono arrivati.':'')}else if(!BASE.ok.int&&!BASE.ok.ext)return;
+    RIGHE=righe(f,da,ora);render()}catch(e){if(io==dGiro)avviso('Dati non raggiungibili. Riprovo da solo tra poco.')}}
+/* una riga per lettura interna, con la lettura esterna entro 2,5 minuti (meta' intervallo), come nella pagina di prima */
+function righe(f,da,a){const num=(r,k)=>{const v=parseFloat(r['field'+k]);return Number.isFinite(v)?v:null},E=f.ext.filter(e=>e.time>=da-150000);let j=0;const out=[];
+  for(const x of f.int){if(x.time<da||x.time>a)continue;while(j<E.length-1&&Math.abs(E[j+1].time-x.time)<Math.abs(E[j].time-x.time))j++;const e=E[j]&&Math.abs(E[j].time-x.time)<150000?E[j].raw:null,I=INTERNAL_FIELDS,X=EXTERNAL_FIELDS;
+    out.push([x.time,num(x.raw,I.temp),num(x.raw,I.hum),num(x.raw,I.press),num(x.raw,I.cpu),e?num(e,X.temp):null,e?num(e,X.hum):null])}return out}
+function filtrate(){if(!RIGHE)return[];const K=Object.entries(dFil);let r=RIGHE.filter(x=>K.every(([k,f])=>k==0?dIn(x[0]).includes(f.t):x[k]!=null&&(f.da==null||x[k]>=f.da)&&(f.a==null||x[k]<=f.a)));
+  const[c,v]=dOrd;return r.slice().sort((a,b)=>a[c]==null?1:b[c]==null?-1:(a[c]-b[c])*v)}
+function tabella(){const k=Object.keys(RG);mark($('dRanges'),k.indexOf(dR),8);$('dRanges').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.r==dR));
+  const r=filtrate(),fil=Object.keys(dFil).length;testo('dN',RIGHE?r.length.toLocaleString('it')+(fil?' di '+RIGHE.length.toLocaleString('it'):'')+' righe':'Carico…');testo('dN2',dMedie?'medie orarie':fil?'filtro attivo':'letture grezze');
+  $('dTesta').innerHTML=COL.map((c,i)=>`<th aria-sort="${dOrd[0]==i?dOrd[1]>0?'ascending':'descending':'none'}"><button data-c="${i}" class="${i&&i<5?'i':i?'e':''} ${i&&i!=4&&i!=3?'d':''}">${c[0]}${dFil[i]?' •':''}${dOrd[0]==i?dOrd[1]>0?' ↑':' ↓':''}</button></th>`).join('');
+  $('dCorpo').innerHTML=r.slice(0,dVis).map(x=>'<tr>'+x.map((v,i)=>`<td>${i?v==null?'--':it(v,COL[i][1]):dIn(v)}</td>`).join('')+'</tr>').join('');$('dAltre').hidden=r.length<=dVis}
+function filtro(c){dCol=c;$('dFil').hidden=c==null;if(c==null)return;const f=dFil[c]||{};testo('dFt',c?['','Temperatura dentro','Umidità dentro','Pressione','CPU','Temperatura fuori','Umidità fuori'][c]:'Data e ora');$('dF0').hidden=!!c;$('dF1').hidden=!c;$('dTx').value=f.t||'';$('dDa').value=f.da??'';$('dA').value=f.a??''}
+
 /* ---- Testi ---- */
 const testo=(id,t)=>{const e=$(id);if(e.textContent!=t)e.textContent=t};
 const val=(k,d,u)=>{const p=ult(k);return p?it(p.y,d)+u:'--'};
@@ -256,8 +317,8 @@ function render(){luna();
   const dp=prev?.dp3h;$('pr').innerHTML=val('p',1,'')+' <small>hPa</small>';testo('dp',dp==null?'':(dp>.8?'↑ ':dp<-.8?'↓ ':'→ ')+(dp>0?'+':'')+it(dp)+' in 3 ore');
   testo('gP',val('p',1,''));testo('gT',val('te',1,'°'));testo('gT2',val('ti',1,'°'));testo('gU',val('ue',0,'%'));testo('gU2',val('ui',0,'%'));
   testo('pm',mm('p',1,''));testo('fTi',mm('ti',1,'°'));testo('fTe',mm('te',1,'°'));testo('fUi',mm('ui',0,'%'));testo('fUe',mm('ue',0,'%'));
-  spark($('sP'),[['p','--int']]);spark($('sT'),MET.t.s);spark($('sU'),MET.u.s);testo('kP',val('p',1,''));testo('kT1',val('te',1,'°'));testo('kT2',val('ti',1,'°'));testo('kU1',val('ue',0,'%'));testo('kU2',val('ui',0,'%'));if(view=='confronto')confronto();else chart();
-  document.querySelectorAll('.sel').forEach(b=>b.setAttribute('aria-pressed',b.dataset.m==met));
+  spark($('sP'),[['p','--int']]);spark($('sT'),MET.t.s);spark($('sU'),MET.u.s);testo('kP',val('p',1,''));testo('kT1',val('te',1,'°'));testo('kT2',val('ti',1,'°'));testo('kU1',val('ue',0,'%'));testo('kU2',val('ui',0,'%'));if(view=='confronto')confronto();else if(view=='consumi')consumi();else if(view=='dati')tabella();else chart();
+  document.querySelectorAll('.sel[data-m]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.m==met));
   const k=Object.keys(RG);mark($('ranges'),k.indexOf(rng),8);$('ranges').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.r==rng));$('av').disabled=!fine}
 
 /* ---- Dati ---- */
@@ -279,6 +340,7 @@ async function aggiorna(){if(ACCESSO_RICHIESTE.some(i=>!ACCESSO_CHIAVI[i]))retur
   if(!ok)avviso('Dati non raggiungibili. Riprovo da solo tra poco.');else if(RG[rng]<=168)avviso('');
   if(!G)testo('sum','Dati non disponibili');
   if(!fine)await periodo(true);else render();
+  if(view=='consumi'&&!eFine)caricaConsumi(true);if(view=='dati')caricaDati(true);
   if(view=='adesso'&&!moving&&!raf)drawSky(performance.now())}
 
 /* ---- Comandi ---- */
@@ -295,6 +357,22 @@ const menu=o=>{$('menu').hidden=!o;$('more').setAttribute('aria-expanded',o)};$(
 $('giorni').innerHTML=[6,5,4,3,2,1,0].map(g=>`<button data-g="${g}" style="--c:var(--g${g})"><span></span><b></b></button>`).join('');
 $('giorni').onclick=e=>{const b=e.target.closest('[data-g]');if(!b)return;const g=+b.dataset.g;if(scelti.has(g)){if(scelti.size>1)scelti.delete(g)}else scelti.add(g);confronto()};
 $('lati').onclick=e=>{const l=e.target.dataset.l;if(l){lato=l;confronto()}};
+/* Consumi */
+$('eRanges').insertAdjacentHTML('beforeend',$('ranges').innerHTML.replace(/<i.*?<\/i>/,''));
+document.querySelectorAll('[data-e]').forEach(b=>b.onclick=()=>{eM=b.dataset.e;eFine=null;eSel=null;hot=null;if(eM!='w')versa();render();caricaConsumi()});
+$('eRanges').onclick=e=>{const r=e.target.dataset.r;if(r){eR=r;eFine=null;hot=null;caricaConsumi()}};
+$('eLati').onclick=e=>{const u=e.target.dataset.u;if(u){eU=u;render()}};
+const eSposta=n=>{const passo=(eM=='w'?RG[eR]*ORA:7*GIORNO)*n,f=(eFine?+eFine:Date.now())+passo;eFine=f>=Date.now()-60000?null:new Date(f);eSel=null;hot=null;if(eM!='w')versa();caricaConsumi()};$('eInd').onclick=()=>eSposta(-1);$('eAv').onclick=()=>eSposta(1);
+const cv4=$('chart3'),pick3=e=>{const r=cv4.getBoundingClientRect();if(eM!='w'){const D=eM=='g'?eGiorni:eMesi;if(e.type=='pointerdown'&&D?.length){eSel=clamp(Math.floor((e.clientX-r.left)/r.width*D.length),0,D.length-1);provette()}return}if(!geo)return;hot=geo.a0+clamp((e.clientX-r.left-geo.L)/(geo.R-geo.L))*(geo.a1-geo.a0);consumi()};
+cv4.onpointerdown=pick3;cv4.onpointermove=e=>{if(e.pointerType=='mouse'||e.pressure)pick3(e)};cv4.onpointerleave=cv4.onpointerup=()=>{if(eM!='w'||hot==null)return;hot=null;consumi()};
+/* Dati */
+$('dRanges').insertAdjacentHTML('beforeend',$('ranges').innerHTML.replace(/<i.*?<\/i>/,''));
+$('dRanges').onclick=e=>{const r=e.target.dataset.r;if(r){dR=r;dVis=200;$('dScorri').scrollTop=0;caricaDati()}};$('dAltre').onclick=()=>{dVis+=300;tabella()};
+$('dTesta').onclick=e=>{const b=e.target.closest('[data-c]');if(b)filtro(+b.dataset.c)};
+const applica=()=>{const n=x=>{const v=parseFloat(x.replace(',','.'));return Number.isFinite(v)?v:null},c=dCol;if(!c){const t=$('dTx').value.trim();if(t)dFil[0]={t};else delete dFil[0]}else{const da=n($('dDa').value),a=n($('dA').value);if(da==null&&a==null)delete dFil[c];else dFil[c]={da,a}}dVis=200;$('dScorri').scrollTop=0;tabella()};
+$('dFil').onsubmit=e=>{e.preventDefault();applica();filtro(null)};$('dTogli').onclick=()=>{delete dFil[dCol];filtro(null);tabella()};$('dSu').onclick=()=>{dOrd=[dCol,1];applica();filtro(null)};$('dGiu').onclick=()=>{dOrd=[dCol,-1];applica();filtro(null)};$('dFil').onclick=e=>{if(e.target==$('dFil'))filtro(null)};
+addEventListener('keydown',e=>{if(e.key=='Escape'){filtro(null);menu(false)}});
+$('mDati').onclick=()=>{if(!moving)go('dati')};
 $('esci').onclick=()=>cassaforteEsci();
 const redo=()=>{colors();if(!view)return;render();if(!moving)paint(rects(view),0);kick(300)};
 const ro=new ResizeObserver(redo);ro.observe(stage);matchMedia('(prefers-color-scheme:dark)').addEventListener('change',redo);
