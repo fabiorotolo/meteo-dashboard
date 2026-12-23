@@ -13,9 +13,10 @@ let sc='partly',met='t',rng='1d',fine=null; // fine = null: adesso; altrimenti l
 const RG=RANGE_HOURS,NM={'1h':'ultima ora','3h':'3 ore','6h':'6 ore','12h':'12 ore','1d':'24 ore','1w':'7 giorni','1m':'30 giorni','1y':'un anno'};
 const MET={t:{n:'Temperatura',s:[['ti','--int','dentro'],['te','--ext','fuori']],u:'°',d:1,min:2},u:{n:'Umidità',s:[['ui','--int','dentro'],['ue','--ext','fuori']],u:'%',d:0,min:8},p:{n:'Pressione',s:[['p','--int','']],u:' hPa',d:1,min:3}};
 
-let G=null,V=null,prev=null,AS=astri(new Date); // G: ultime 24 ore; V: periodo del grafico; AS: sole e luna
+let G=null,V=null,SETT=null,prev=null,AS=astri(new Date); // G: ultime 24 ore; V: periodo del grafico; AS: sole e luna
 const ult=k=>G&&G[k].at(-1)||null;
 
+const VISTE=['adesso','grafici','confronto'];
 /* ---- Il cuore dell'effetto: contorno unico di più forme che si fondono ----
    shapes: {x,y,w,h,r} (centro, mezza larghezza, mezza altezza, raggio); k = quanto sono "appiccicose" */
 let F=new Float32Array(1),N=new Int32Array(1),X=new Float32Array(1),Y=new Float32Array(1);
@@ -74,7 +75,7 @@ function reveal(){if(!shown){shown=1;$(view).classList.add('on')}}
 function go(v,force){if(v==view&&!force||moving&&!force)return;
   from=view?rects(view):null;view=v;shown=0;
   document.querySelectorAll('.view').forEach(e=>e.classList.remove('on'));
-  mark($('tabs'),v=='grafici'?1:0,2);[...$('tabs').querySelectorAll('button')].forEach(b=>b.setAttribute('aria-current',b.dataset.v==v));
+  hot=null;mark($('tabs'),VISTE.indexOf(v),3);[...$('tabs').querySelectorAll('button')].forEach(b=>b.setAttribute('aria-current',b.dataset.v==v));
   render();if(calm.matches){paint(rects(v),0);reveal();return}
   t0=performance.now()-(from?0:IN-100);moving=true;kick();setTimeout(()=>{reveal()},IN+HOLD+OUT)}
 function mark(box,i,n){const m=box.querySelector('.mark'),o=+m.dataset.i||0;m.dataset.i=i;m.classList.toggle('r',i>o);m.classList.toggle('l',i<o);
@@ -160,7 +161,7 @@ function spark(svg,keys){const w=svg.clientWidth,h=svg.clientHeight;if(!w||h<8)r
   const a=Math.min(...all),b=Math.max(...all)+.01;
   svg.innerHTML=D.map((d,j)=>{if(!d.length)return'';const c=`var(${keys[j][1]})`,id=svg.id+j,xy=p=>[((p.x-a0)/GIORNO*(w-8)).toFixed(1),(h-6-(p.y-a)/(b-a)*(h-12)).toFixed(1)],T=tratti(d,GIORNO/48*2.2).map(t=>t.map(xy)),e=xy(d.at(-1));
     return(keys.length<2?`<linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop style="stop-color:${c}" stop-opacity=".24"/><stop offset="1" style="stop-color:${c}" stop-opacity="0"/></linearGradient>`+T.map(P=>`<path d="${smooth(P)}V${h}H${P[0][0]}Z" fill="url(#${id})"/>`).join(''):'')+T.map(P=>`<path d="${smooth(P)}" fill="none" stroke="${c}" stroke-width="3.5" stroke-linecap="round"/>`).join('')+`<circle cx="${e[0]}" cy="${e[1]}" r="5" fill="var(--bg)" stroke="${c}" stroke-width="3"/>`}).join('')}
-let hot=null,geo=null,carico=true;const tube=()=>rng=='1w'&&met=='u',pour=()=>{if(tube()){bT=performance.now();kick(3300)}};
+let hot=null,geo=null,carico=true;const tube=()=>view!='confronto'&&rng=='1w'&&met=='u',pour=()=>{if(tube()){bT=performance.now();kick(3300)}};
 /* minima e massima di ogni giorno di calendario, solo valori misurati */
 function giorniProvette(keys){const f=fine||new Date;return Array.from({length:7},(_,i)=>{const d=new Date(f.getFullYear(),f.getMonth(),f.getDate()-6+i),e=new Date(f.getFullYear(),f.getMonth(),f.getDate()-5+i);
   return{d,r:keys.map(k=>{const q=(V?V.s[k]:[]).filter(p=>p.x>=d&&p.x<e).map(p=>p.y);return q.length?[Math.min(...q),Math.max(...q)]:null})}})}
@@ -209,6 +210,41 @@ function testata(q){const M=MET[met],T=RG[rng],a1=V?V.a:Date.now();
 const cv2=$('chart'),pick=e=>{if(!geo)return;const r=cv2.getBoundingClientRect();if(geo.bar){if(e.type=='pointerdown'){hot=clamp(Math.floor((e.clientX-r.left)/r.width*7),0,6);chart()}return}hot=geo.a0+clamp((e.clientX-r.left-geo.L)/(geo.R-geo.L))*(geo.a1-geo.a0);chart()};
 cv2.onpointerdown=pick;cv2.onpointermove=e=>{if(e.pointerType=='mouse'||e.pressure)pick(e)};cv2.onpointerleave=cv2.onpointerup=()=>{if(geo?.bar)return;hot=null;chart()};
 
+/* ---- Confronto: gli stessi orari in giorni diversi ---- */
+const scelti=new Set([0,1]);let lato='i';
+const giornoFa=n=>{const d=new Date;return new Date(d.getFullYear(),d.getMonth(),d.getDate()-n)};
+const nomeGiorno=n=>n?giornoFa(n).toLocaleDateString('it',{weekday:'short'}):'oggi';
+function confronto(){const v=$('chart2'),w=v.clientWidth,h=v.clientHeight,M=MET[met],k=met=='p'?'p':met=='t'?'t'+lato:'u'+lato;
+  testo('kT',M.n+(met=='p'?'':lato=='i'?' dentro':' fuori'));$('lati').classList.toggle('no',met=='p');mark($('lati'),lato=='i'?0:1,2);
+  $('giorni').querySelectorAll('button').forEach((b,i)=>{b.setAttribute('aria-pressed',scelti.has(6-i));testo2(b.firstElementChild,nomeGiorno(6-i))});
+  if(!w||h<40)return;v.setAttribute('viewBox',`0 0 ${w} ${h}`);v.classList.add('in');
+  const tutti=SETT?SETT[k]:[],G7=[0,1,2,3,4,5,6].map(g=>{const a=giornoFa(g),b=giornoFa(g-1);return tutti.filter(p=>p.x>=a&&p.x<b).map(p=>({x:p.x.getHours()+p.x.getMinutes()/60+p.x.getSeconds()/3600,y:p.y,t:p.x}))}),n=[...scelti].sort((a,b)=>b-a),D=n.map(g=>({g,P:G7[g]})),pieni=D.filter(d=>d.P.length);
+  if(!pieni.length){vuoto(v,w,h);$('kR').textContent='';return}
+  const L=54,R=w-20,top=32,bot=h-34,ys=pieni.flatMap(d=>d.P.map(p=>p.y));let a=Math.min(...ys),b=Math.max(...ys),giu=0;if(b-a<M.min){const c=(a+b)/2;a=c-M.min/2;b=c+M.min/2}
+  const raw=(b-a)/4,p10=10**Math.floor(Math.log10(raw)),st=[1,2,5,10].find(x=>x*p10>=raw*.999)*p10,lo=a;a=Math.floor(a/st)*st;b=Math.ceil(b/st)*st;if(met=='u'){a=Math.max(0,a);b=Math.min(100,b)}giu=Math.max(0,26-(lo-a)/(b-a)*(bot-top));
+  const x=q=>L+(R-L)*q/24,y=q=>bot-giu-(q-a)/(b-a)*(bot-giu-top),xy=p=>[x(p.x).toFixed(1),y(p.y).toFixed(1)];let o='',tx='';const pos=[];
+  for(let q=a;q<=b+st/9;q+=st)o+=`<path d="M${L} ${y(q)}H${R}" stroke="var(--grid)" stroke-opacity=".7"/><text x="${L-8}" y="${y(q)+5}" text-anchor="end">${it(q,st<1?1:0)}</text>`;
+  for(let q=0;q<=24;q+=w<420?6:3)o+=`<text x="${x(q)}" y="${h-12}" text-anchor="${q==24?'end':q?'middle':'start'}">${q}h</text>`;
+  /* i giorni piu' vecchi stanno sotto, oggi sopra e piu' spesso */
+  for(const{g,P}of pieni){const c=`var(--g${g})`,oggi=!g;let s='';
+    for(const t of tratti(P,.25)){const m=smooth(t.map(xy));s+=t.length<2?`<circle cx="${x(t[0].x)}" cy="${y(t[0].y)}" r="2.5" fill="${c}"/>`:(oggi?`<path d="${m}" transform="translate(2 5)" fill="none" stroke="#000" stroke-opacity=".09" stroke-width="6" stroke-linecap="round"/>`:'')+`<path d="${m}" fill="none" stroke="${c}" stroke-width="${oggi?4:2.5}" stroke-linejoin="round" stroke-linecap="round"/>`}
+    for(const t of raccordiBuchi(P.map(p=>({x:p.t,y:p.y})),''))s+=`<path d="M${t.x.map((q,i)=>x((q-giornoFa(g))/ORA).toFixed(1)+' '+y(t.y[i]).toFixed(1)).join('L')}" fill="none" stroke="${c}" stroke-width="2" stroke-dasharray="3 6" opacity=".7"/>`;
+    o+=s}
+  /* minima e massima: di ogni giorno fino a 3 giorni, altrimenti solo di oggi (o del piu' recente) */
+  const segna=pieni.length<=3?[...pieni].reverse():[pieni.at(-1)],bolli=segna.flatMap(d=>estremi(d.P)).map(q=>[x(q.x),y(q.y)]);
+  for(const{g,P}of segna){const c=`var(--g${g})`,[mi,ma]=estremi(P);for(const[q,dy]of[[ma,-9],[mi,20]]){const X=x(q.x),Y=y(q.y),lx=clamp(X,L+29,R-29),hit=v=>pos.some(p=>Math.abs(p[0]-lx)<46&&Math.abs(p[1]-v)<18)||bolli.some(p=>Math.abs(p[0]-lx)<26&&Math.abs(p[1]-v+5)<12);let ly=clamp(Y+dy,14,bot-3);if(hit(ly))ly=[Y-9,Y+20,Y+34,Y-26,Y+48,Y-43].find(v=>v>=14&&v<=bot-3&&!hit(v))??ly;pos.push([lx,ly]);
+    tx+=`<circle cx="${X}" cy="${Y}" r="5" fill="var(--bg)" stroke="${c}" stroke-width="3"/><text class="v" style="fill:${c}" x="${lx}" y="${ly}" text-anchor="middle">${it(q.y,M.d)}</text>`}}
+  o+=tx;
+  /* in alto: i valori alla stessa ora. Senza toccare, l'ora di adesso */
+  const adesso=new Date,H=hot??adesso.getHours()+adesso.getMinutes()/60,vic=[0,1,2,3,4,5,6].map(g=>{let m=null;for(const p of G7[g])if(!m||Math.abs(p.x-H)<Math.abs(m.x-H))m=p;return{g,p:m&&Math.abs(m.x-H)<=.34?m:null}});
+  o+=`<path d="M${x(H)} ${top-6}V${bot}" stroke="var(--ink)" stroke-opacity="${hot==null?.3:1}" stroke-width="1.5"${hot==null?' stroke-dasharray="2 5"':''}/>`;if(hot!=null)for(const{g,p}of vic)if(p&&scelti.has(g))o+=`<circle cx="${x(p.x)}" cy="${y(p.y)}" r="6" fill="var(--bg)" stroke="var(--g${g})" stroke-width="3"/>`;
+  v.innerHTML=o;const mi=Math.min(1439,Math.round(H*60));
+  testo('kR',`alle ${String(mi/60|0).padStart(2,'0')}:${String(mi%60).padStart(2,'0')}`);
+  $('giorni').querySelectorAll('button').forEach((e,i)=>testo2(e.lastElementChild,(p=>p?it(p.y,w<420&&met=='p'?0:M.d)+(met=='p'?'':M.u):'--')(vic[6-i].p)))}
+const testo2=(e,t)=>{if(e.textContent!=t)e.textContent=t};
+const cv3=$('chart2'),pick2=e=>{const r=cv3.getBoundingClientRect();hot=clamp((e.clientX-r.left-54)/(r.width-74))*24;confronto()};
+cv3.onpointerdown=pick2;cv3.onpointermove=e=>{if(e.pointerType=='mouse'||e.pressure)pick2(e)};cv3.onpointerleave=cv3.onpointerup=()=>{hot=null;confronto()};
+
 /* ---- Testi ---- */
 const testo=(id,t)=>{const e=$(id);if(e.textContent!=t)e.textContent=t};
 const val=(k,d,u)=>{const p=ult(k);return p?it(p.y,d)+u:'--'};
@@ -220,7 +256,7 @@ function render(){luna();
   const dp=prev?.dp3h;$('pr').innerHTML=val('p',1,'')+' <small>hPa</small>';testo('dp',dp==null?'':(dp>.8?'↑ ':dp<-.8?'↓ ':'→ ')+(dp>0?'+':'')+it(dp)+' in 3 ore');
   testo('gP',val('p',1,''));testo('gT',val('te',1,'°'));testo('gT2',val('ti',1,'°'));testo('gU',val('ue',0,'%'));testo('gU2',val('ui',0,'%'));
   testo('pm',mm('p',1,''));testo('fTi',mm('ti',1,'°'));testo('fTe',mm('te',1,'°'));testo('fUi',mm('ui',0,'%'));testo('fUe',mm('ue',0,'%'));
-  spark($('sP'),[['p','--int']]);spark($('sT'),MET.t.s);spark($('sU'),MET.u.s);chart();
+  spark($('sP'),[['p','--int']]);spark($('sT'),MET.t.s);spark($('sU'),MET.u.s);testo('kP',val('p',1,''));testo('kT1',val('te',1,'°'));testo('kT2',val('ti',1,'°'));testo('kU1',val('ue',0,'%'));testo('kU2',val('ui',0,'%'));if(view=='confronto')confronto();else chart();
   document.querySelectorAll('.sel').forEach(b=>b.setAttribute('aria-pressed',b.dataset.m==met));
   const k=Object.keys(RG);mark($('ranges'),k.indexOf(rng),8);$('ranges').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.r==rng));$('av').disabled=!fine}
 
@@ -236,7 +272,7 @@ async function periodo(muto){const io=++giro,T=RG[rng],a=fine?+fine:Date.now(),d
   catch(e){if(io==giro){carico=false;render();avviso('Dati non raggiungibili. Riprovo da solo tra poco.')}}}
 async function aggiorna(){if(ACCESSO_RICHIESTE.some(i=>!ACCESSO_CHIAVI[i]))return;
   ok=await aggiornaBase();const ora=new Date;currentEndTime=ora;AS=astri(ora);
-  if(BASE.ok.int||BASE.ok.ext){const g={int:filterByRange(BASE.int,24,ora),ext:filterByRange(BASE.ext,24,ora)};G=serieDaFeeds(g);prev=computeForecast(g.int,g.ext);
+  if(BASE.ok.int||BASE.ok.ext){const g={int:filterByRange(BASE.int,24,ora),ext:filterByRange(BASE.ext,24,ora)};G=serieDaFeeds(g);SETT=serieDaFeeds(BASE);prev=computeForecast(g.int,g.ext);
     const nuovo=prev&&SC[prev.icon]?prev.icon:'cloud',cambia=nuovo!=sc;sc=nuovo;
     const c=g.int.at(-1);if(c){const t=parseFloat(c.raw['field'+INTERNAL_FIELDS.cpu]);testo('lastD','Dati delle '+hm(c.time));testo('cpu',isValid(t,LIMITS.cpu)?'CPU '+it(t)+'°':'')}
     if(cambia)kick()}
@@ -256,10 +292,13 @@ $('av').onclick=()=>{const f=+fine+RG[rng]*ORA;fine=f>=Date.now()-60000?null:new
 $('stage').onclick=e=>{const b=e.target.closest('[data-m]');if(!b)return;met=b.dataset.m;hot=null;if(view=='adesso')go('grafici');else{pour();render()}};
 $('tabs').onclick=e=>{const v=e.target.dataset.v;if(v&&!moving)go(v)};
 const menu=o=>{$('menu').hidden=!o;$('more').setAttribute('aria-expanded',o)};$('more').onclick=e=>{e.stopPropagation();menu($('menu').hidden)};document.addEventListener('click',()=>menu(false));
+$('giorni').innerHTML=[6,5,4,3,2,1,0].map(g=>`<button data-g="${g}" style="--c:var(--g${g})"><span></span><b></b></button>`).join('');
+$('giorni').onclick=e=>{const b=e.target.closest('[data-g]');if(!b)return;const g=+b.dataset.g;if(scelti.has(g)){if(scelti.size>1)scelti.delete(g)}else scelti.add(g);confronto()};
+$('lati').onclick=e=>{const l=e.target.dataset.l;if(l){lato=l;confronto()}};
 $('esci').onclick=()=>cassaforteEsci();
 const redo=()=>{colors();if(!view)return;render();if(!moving)paint(rects(view),0);kick(300)};
 const ro=new ResizeObserver(redo);ro.observe(stage);matchMedia('(prefers-color-scheme:dark)').addEventListener('change',redo);
-colors();go(location.hash=='#grafici'?'grafici':'adesso');document.fonts?.ready.then(()=>view&&render());
+colors();go(VISTE.includes(location.hash.slice(1))?location.hash.slice(1):'adesso');document.fonts?.ready.then(()=>view&&render());
 aggiorna();setInterval(aggiorna,120000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)aggiorna()});
 }
